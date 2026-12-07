@@ -104,7 +104,8 @@ async def get_current_user(db: MainDbDep, request: Request,
     """
     Get the logged-in user from the session cookie, or 401 if there is no valid session.
     """
-    not_authenticated = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    not_authenticated = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                                      detail="Not authenticated")
     if sid is None or not origin_allowed(request):
         raise not_authenticated
     session = await db["sessions"].find_one({"_id": hash_token(sid), "expires_at": {"$gt": now()}})

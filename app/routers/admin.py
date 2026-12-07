@@ -175,7 +175,8 @@ async def create_dataset(db: AdminTenantDbDep, tenant_name: str, dataset: Datase
 
 
 @router.put("/tenants/{tenant_name}/datasets/{name}")
-async def update_dataset(db: AdminTenantDbDep, tenant_name: str, name: str, dataset: Dataset) -> Dataset:
+async def update_dataset(db: AdminTenantDbDep, tenant_name: str, name: str,
+                         dataset: Dataset) -> Dataset:
     """
     Update a dataset of a tenant. The name cannot be changed, because the dataset's
     facet and property configuration refer to it.

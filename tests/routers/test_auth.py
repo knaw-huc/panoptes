@@ -1,3 +1,6 @@
+"""
+Auth tests
+"""
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -35,6 +38,9 @@ class FakeCursor:
         self.documents = documents
 
     async def to_list(self):
+        """
+        Mock to_list
+        """
         return self.documents
 
 
@@ -44,15 +50,26 @@ class FakeCollection:
         self.documents = []
 
     async def create_index(self, *args, **kwargs):
-        pass
+        """
+        Mock create_index
+        """
 
     async def insert_one(self, document):
+        """
+        Mock insert_one
+        """
         self.documents.append(dict(document))
 
     async def find_one(self, query):
+        """
+        Mock find_one
+        """
         return next((d for d in self.documents if _matches(d, query)), None)
 
     def find(self, query, projection=None):
+        """
+        Mock find
+        """
         documents = [d for d in self.documents if _matches(d, query)]
         if projection:
             documents = [{k: d[k] for k, v in projection.items() if v and k in d}
@@ -60,12 +77,18 @@ class FakeCollection:
         return FakeCursor(documents)
 
     async def find_one_and_delete(self, query):
+        """
+        Mock find_one_and_delete
+        """
         document = await self.find_one(query)
         if document is not None:
             self.documents.remove(document)
         return document
 
     async def delete_one(self, query):
+        """
+        Mock delete_one
+        """
         document = await self.find_one(query)
         if document is not None:
             self.documents.remove(document)
@@ -96,6 +119,7 @@ def fixture_db(fake_settings):
 
 
 @pytest.fixture(name="client")
+# pylint: disable=unused-argument
 def fixture_client(db):
     """A client for the admin domain, that doesn't follow redirects."""
     return TestClient(app, base_url="https://admin.test", follow_redirects=False)

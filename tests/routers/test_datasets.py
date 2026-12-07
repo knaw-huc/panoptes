@@ -1,3 +1,6 @@
+"""
+Datasets router tests
+"""
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -120,6 +123,7 @@ class TestResolve:
         assert exc.value.status_code == 400
 
 
+# pylint: disable=unnecessary-lambda
 def test_rebuild_requires_authentication():
     """Refuse to rebuild a tree facet without credentials."""
     app.dependency_overrides[get_main_db] = lambda: MagicMock()

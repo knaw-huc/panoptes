@@ -123,7 +123,8 @@ async def resolve(dataset: DatasetDep, request: ResolveRequestBody):
     """
     config = dataset.data_configuration
 
-    if not all([config.get('s3_key_id'), config.get('s3_secret'), config.get('s3_endpoint'), config.get('s3_bucket')]):
+    if not all([config.get('s3_key_id'), config.get('s3_secret'),
+                config.get('s3_endpoint'), config.get('s3_bucket')]):
         raise HTTPException(status_code=500, detail={"error": "Missing configuration"})
 
     if request.resource is None or not request.resource.lower().startswith("s3://"):

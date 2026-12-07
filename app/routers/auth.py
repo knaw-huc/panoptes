@@ -24,7 +24,6 @@ router = APIRouter(
     dependencies=[Depends(admin_domain)]
 )
 
-
 class Ok(BaseModel):
     """
     Response for a successful login or logout
@@ -32,6 +31,9 @@ class Ok(BaseModel):
     ok: bool = True
 
 class LoginForm(BaseModel):
+    """
+    LoginForm class
+    """
     username: str
     # format: password makes the API docs mask the input
     password: str = Field(json_schema_extra={"format": "password"})

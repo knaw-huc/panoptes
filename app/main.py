@@ -7,7 +7,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from app.dependencies import (startup_es_client, shutdown_es_client, startup_db_client, shutdown_db_client)
+from app.dependencies import (startup_es_client, shutdown_es_client,
+                              startup_db_client, shutdown_db_client)
 from app.routers.datasets import router as datasets_router, datasets_router as datasets_list_router
 from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router
