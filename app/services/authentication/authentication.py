@@ -1,31 +1,26 @@
 """
 Services and functions for dealing with authentication.
+
+Users log in with a username and password (see app.routers.auth), which creates a session. The
+session token is set as an HttpOnly cookie; only its hash is stored in the database.
 """
 
-from datetime import timedelta, datetime
+import hashlib
+from datetime import datetime, timezone
 from typing import Annotated
-
-import jwt
-from fastapi import Depends, HTTPException
-from fastapi.security import OAuth2PasswordBearer
-from jwt import InvalidTokenError
-
+from urllib.parse import urlsplit
+from bson import ObjectId
+from fastapi import Cookie, Depends, HTTPException, Request
 from pwdlib import PasswordHash
 from pymongo.synchronous.database import Database
 from starlette import status
-
 from app.config import get_settings
 from app.dependencies import MainDbDep
 from app.models import User
 
 password_hash = PasswordHash.recommended()
 DUMMY_PASSWORD = password_hash.hash("dummy")
-
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
-REFRESH_TOKEN_EXPIRE_MINUTES = 7 * 24 * 60
-ALGORITHM = "HS256"
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/auth/token", refreshUrl="api/auth/refresh")
+COOKIE = "__Host-sid"
 
 class InvalidCredentialsException(Exception):
     """
@@ -69,37 +64,58 @@ async def get_user_with_password(username: str, password: str, db: Database) -> 
     return user
 
 
-async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)],
-                           db: MainDbDep) -> User:
+def now() -> datetime:
     """
-    Get the user based on the JWT token
-    :param db:
-    :param token:
-    :return:
+    The current time, in UTC.
     """
-    settings = get_settings()
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    try:
-        payload = jwt.decode(token, settings.jwt_secret, algorithms=[ALGORITHM])
-        username = payload.get("sub")
-        if username is None:
-            raise credentials_exception
-    except InvalidTokenError as exc:
-        raise credentials_exception from exc
+    return datetime.now(timezone.utc)
 
-    results = await db.users.find({"username": username}).to_list()
-    userdata = results[0] if len(results) > 0 else None
-    if not userdata:
-        raise credentials_exception
-    user = User(**userdata)
-    return user
+
+def hash_token(token: str) -> str:
+    """
+    Hash a session token, for storing it in the database.
+    """
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def origin_allowed(request: Request) -> bool:
+    """
+    CSRF protection for the session cookie. Browsers send an Origin header with cross-origin
+    requests, and with same-origin requests other than GET/HEAD, so a request from another
+    (sub)domain is recognizable. Only the admin domain may use the session cookie. Requests
+    without an Origin are same-origin GETs, or not from a browser.
+    """
+    origin = request.headers.get("origin")
+    if origin is None:
+        return True
+    return urlsplit(origin).hostname == get_settings().admin_domain.strip().lower()
+
+
+def check_origin(request: Request):
+    """
+    Dependency that rejects requests from origins other than the admin domain.
+    """
+    if not origin_allowed(request):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Origin not allowed")
+
+
+async def get_current_user(db: MainDbDep, request: Request,
+                           sid: Annotated[str | None, Cookie(alias=COOKIE)] = None) -> User:
+    """
+    Get the logged-in user from the session cookie, or 401 if there is no valid session.
+    """
+    not_authenticated = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    if sid is None or not origin_allowed(request):
+        raise not_authenticated
+    session = await db["sessions"].find_one({"_id": hash_token(sid), "expires_at": {"$gt": now()}})
+    if session is None:
+        raise not_authenticated
+    userdata = await db["users"].find_one({"_id": ObjectId(session["user_id"])})
+    if userdata is None:
+        raise not_authenticated
+    return User(**userdata)
 
 UserDep = Annotated[User, Depends(get_current_user)]
-
 
 def is_admin(user: UserDep):
     """
@@ -110,21 +126,3 @@ def is_admin(user: UserDep):
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     return True
-
-
-def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
-    """
-    Sign a JWT token
-    :param data:
-    :param expires_delta:
-    :return:
-    """
-    settings = get_settings()
-    to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.now() + expires_delta
-    else:
-        expire = datetime.now() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, settings.jwt_secret, algorithm=ALGORITHM)
-    return encoded_jwt

@@ -31,15 +31,6 @@ class User(BaseModel):
     password_hash: str
 
 
-class RefreshToken(BaseModel):
-    """
-    Represents a refresh token
-    """
-    id: Optional[PyObjectId] = Field(alias="_id", default=None)
-    uuid: str
-    username: str
-
-
 @dataclass
 class DataConfiguration:
     """

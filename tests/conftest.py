@@ -25,7 +25,6 @@ def fake_settings(monkeypatch):
         es_password=None,
         mongo_connection="mongodb://localhost:27017/",
         admin_domain="admin.test",
-        jwt_secret="test-secret-key-at-least-32-bytes-long",
         _env_file=None,
     )
     get_settings.cache_clear()

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Admin endpoints for reading and deleting a single tenant (`GET`/`DELETE /api/admin/tenants/{name}`).
+- Admin endpoints for managing a tenant's datasets (`/api/admin/tenants/{tenant_name}/datasets`).
+- Admin endpoints for reading and replacing a dataset's facets, result properties and detail properties
+  (`/api/admin/tenants/{tenant_name}/datasets/{dataset_name}/{facets,result-properties,detail-properties}`).
+
+### Changed
+- **Breaking:** authentication uses a session cookie instead of JWT tokens. Log in with
+  `POST /api/auth/login` and log out with `POST /api/auth/logout`; `POST /api/auth/token` and
+  `POST /api/auth/refresh` are removed, and the `JWT_SECRET` setting is no longer used.
+- **Breaking:** updating a tenant is now `PUT /api/admin/tenants/{name}` instead of `PUT /api/admin/tenants?name=...`.
+- Tenant create/update now return the stored tenant; create returns `201 Created`.
+- Tenant domains are stored lowercased, matching how `Host` headers are resolved.
+- Removed duplicate admin-like endpoints from datasets router; taken over by admin router.
+
+### Fixed
+- Creating or updating a tenant no longer writes a stray `id: null` field to MongoDB.
+
 ## [0.2.1] - 2026-11-03
 
 - Patch error in startup_db_client

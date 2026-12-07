@@ -12,7 +12,7 @@ from pydantic import BaseModel, model_serializer
 
 from app.dependencies import DatasetDep, TenantDbDep, ElasticIndexDep
 from app.exceptions.search import UnknownFacetsException
-from app.models import Facet, DetailProperty, ResultProperty, FacetType, Dataset
+from app.models import Facet, DetailProperty, ResultProperty, FacetType
 from app.services.authentication.authentication import is_admin
 from app.services.search.elastic_index import FilterOptions
 from app.services.datasets.connectors import DatasetConnectorDep
@@ -32,6 +32,16 @@ datasets_router = APIRouter(
     prefix="/api/datasets",
     tags=["datasets"]
 )
+
+# Keys in a dataset's data_configuration that hold credentials, and must never be returned
+SECRET_CONFIG_KEYS = {'s3_key_id', 's3_secret', 's3_endpoint', 's3_bucket', 'auth'}
+
+
+def _public_configuration(data_configuration: dict) -> dict:
+    """
+    The data configuration of a dataset, without the credentials.
+    """
+    return {k: v for k, v in data_configuration.items() if k not in SECRET_CONFIG_KEYS}
 
 
 class DatasetSummary(BaseModel):
@@ -57,10 +67,7 @@ async def list_datasets(db: TenantDbDep) -> list[DatasetSummary]:
             name=d['name'],
             data_type=d['data_type'],
             metadata=d.get('metadata', {}),
-            data_configuration={
-                k: v for k, v in d['data_configuration'].items()
-                if k not in {'s3_key_id', 's3_secret', 's3_endpoint', 'auth'}
-            }
+            data_configuration=_public_configuration(d['data_configuration'])
         )
         for d in datasets
     ]
@@ -70,50 +77,15 @@ async def get_dataset(db: TenantDbDep, name: str):
     """
     Get the information in the mongoDB for a particular dataset.
     """
-    name = str(name)
-    print(f"....... dataset '{name}' ......")
-    dataset = await db["datasets"].find_one({"name": name})
-
+    dataset = await db["datasets"].find_one({"name": str(name)})
     if not dataset:
         raise HTTPException(status_code=404, detail={"error": "Dataset not found"})
 
     if "_id" in dataset:
         dataset["_id"] = str(dataset["_id"])
+    dataset["data_configuration"] = _public_configuration(dataset.get("data_configuration", {}))
 
     return dataset
-
-
-@datasets_router.post("", dependencies=[Depends(is_admin)])
-async def post_dataset(dataset: Dataset, db: TenantDbDep):
-    """
-    Create a new dataset.
-    """
-    try:
-        db.datasets.insert_one(dataset.model_dump())
-        print(f"added dataset '{dataset.name}' to tenant")
-    except Exception as e:
-        print(f"problem with dataset: {dataset}")
-        print("validation error details:", str(e))
-        raise HTTPException(status_code=422, detail=str(e)) from e
-
-@datasets_router.put("/{name}", dependencies=[Depends(is_admin)])
-async def update_dataset(dataset: Dataset, db: TenantDbDep, name: str):
-    """
-    Update a dataset.
-    """
-    # name=str(name)
-    try:
-        result = await db['datasets'].update_one(
-            {"name": name},
-            {"$set": dataset.model_dump()}
-        )
-
-        if result.matched_count == 0:
-            print(f"dataset '{name}' not found")
-
-    except Exception as e:
-        print(f"problem with dataset: {dataset}", str(e))
-        raise e
 
 
 class BrowseRequestBody(BaseModel):
@@ -140,14 +112,18 @@ async def resolve(dataset: DatasetDep, request: ResolveRequestBody):
     function creates a signed url the client can use to retrieve
     the resource.
 
-    If credentials config is missing, this function raises a 500 error.
-    If the input is invalid, this function raises a 400 error.
+    Only resources in the dataset's own bucket (`s3_bucket` in its data configuration) can be
+    resolved, so the dataset's credentials cannot be used to access other buckets.
+
+    - If credentials config is missing, this function raises a 500 error.
+    - If the input is invalid, this function raises a 400 error.
+    - If the resource is not in the dataset's bucket, this function raises a 403 error.
 
     :return: object containing resolved resource details (currently an URL)
     """
     config = dataset.data_configuration
 
-    if not all([config.get('s3_key_id'), config.get('s3_secret'), config.get('s3_endpoint')]):
+    if not all([config.get('s3_key_id'), config.get('s3_secret'), config.get('s3_endpoint'), config.get('s3_bucket')]):
         raise HTTPException(status_code=500, detail={"error": "Missing configuration"})
 
     if request.resource is None or not request.resource.lower().startswith("s3://"):
@@ -159,6 +135,11 @@ async def resolve(dataset: DatasetDep, request: ResolveRequestBody):
     bucket = parsed.netloc
     path = parsed.path.lstrip('/')
     logger.info("Resolved bucket: %s, path: %s", bucket, path)
+
+    if not path:
+        raise HTTPException(status_code=400, detail={"error": "Invalid parameters"})
+    if bucket != config['s3_bucket']:
+        raise HTTPException(status_code=403, detail={"error": "Resource not allowed"})
 
     s3 = boto3.client(
         "s3",
@@ -298,35 +279,6 @@ async def get_facet_configuration(db: TenantDbDep, dataset: DatasetDep):
     }
 
 
-class FacetUpdateRequest(BaseModel):
-    """
-    Request to update all facets
-    """
-    facets: List[Facet]
-
-
-@router.put("/facets/configuration", dependencies=[Depends(is_admin)])
-async def update_facets(db: TenantDbDep, request: FacetUpdateRequest, dataset: DatasetDep):
-    """
-    Update all facets of this dataset.
-    :param dataset:
-    :param request:
-    :param db:
-    :return:
-    """
-    await db.facets.delete_many({"dataset_name": dataset.name})
-
-    tmp = []
-
-    for facet in request.facets:
-        facet.dataset_name = dataset.name
-        tmp.append(facet.model_dump())
-
-    await db.facets.insert_many(tmp)
-
-    return request
-
-
 @router.get("/available-properties", dependencies=[Depends(is_admin)])
 async def get_available_properties(es: ElasticIndexDep):
     """
@@ -357,38 +309,6 @@ async def get_result_properties(db: TenantDbDep, dataset: DatasetDep):
         "result_properties": [ResultProperty(**data) for data in result_properties_data]
     }
 
-class ResultPropertyUpdateRequest(BaseModel):
-    """
-    Request to update all facets
-    """
-    resultProperties: List[ResultProperty]
-
-@router.put("/result-properties", dependencies=[Depends(is_admin)])
-async def set_result_properties(db: TenantDbDep, request: ResultPropertyUpdateRequest,
-                                dataset: DatasetDep):
-    """
-    Update result properties. Warning: replaces all existing properties with new properties (within
-    dataset)
-    :param request:
-    :param db:
-    :param dataset:
-    :return:
-    """
-    tmp = []
-
-    for facet in request.resultProperties:
-        facet.dataset_name = dataset.name
-        tmp.append(facet.model_dump())
-
-    await db.result_properties.delete_many({"dataset_name": dataset.name})
-
-    await db.result_properties.insert_many(tmp)
-
-    return {
-        "status": "updated"
-    }
-
-
 @router.get("/detail-properties", dependencies=[Depends(is_admin)])
 async def get_detail_properties(db: TenantDbDep, dataset: DatasetDep):
     """
@@ -404,37 +324,6 @@ async def get_detail_properties(db: TenantDbDep, dataset: DatasetDep):
 
     return {
         "detail_properties": [DetailProperty(**data) for data in detail_properties_data]
-    }
-
-class DetailPropertyUpdateRequest(BaseModel):
-    """
-    Request to update all facets
-    """
-    detailProperties: List[DetailProperty]
-
-@router.put("/detail-properties", dependencies=[Depends(is_admin)])
-async def set_detail_properties(db: TenantDbDep, request: DetailPropertyUpdateRequest,
-                                dataset: DatasetDep):
-    """
-    Update detail properties. Warning: replaces all existing properties with new properties (within
-    dataset)
-    :param request:
-    :param db:
-    :param dataset:
-    :return:
-    """
-    tmp = []
-
-    for facet in request.detailProperties:
-        facet.dataset_name = dataset.name
-        tmp.append(facet.model_dump())
-
-    await db.detail_properties.delete_many({"dataset_name": dataset.name})
-
-    await db.detail_properties.insert_many(tmp)
-
-    return {
-        "status": "updated"
     }
 
 class FacetRequestBody(BaseModel):
@@ -524,7 +413,8 @@ async def get_tree(name: str, db: TenantDbDep, dataset: DatasetDep,
     }
 
 
-@router.post("/facet/{name}/rebuild", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/facet/{name}/rebuild", status_code=status.HTTP_202_ACCEPTED,
+             dependencies=[Depends(is_admin)])
 def rebuild_tree(name: str, background_tasks: BackgroundTasks, db: TenantDbDep, dataset: DatasetDep,
                  es_index: ElasticIndexDep):
     """

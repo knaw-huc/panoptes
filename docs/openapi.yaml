@@ -13,7 +13,9 @@ tags:
   - name: Admin
     description: Endpoints for managing the Panoptes system as a whole (tenants, indices, facet types). Only available on the admin domain and for admin users.
   - name: Auth
-    description: Endpoints for authentication and user management. Only available on the admin domain.
+    description: >-
+      Endpoints for authentication and user management. Only available on the admin domain.
+      Log in with `/auth/login`, which sets a session cookie.
 paths:
   /datasets:
     get:
@@ -30,24 +32,6 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/DatasetSummary"
-    post:
-      summary: Create a dataset
-      description: Create a new dataset for the current tenant. Requires admin privileges.
-      tags:
-        - Datasets
-      security:
-        - bearerAuth: []
-      requestBody:
-        description: Dataset to create
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/Dataset"
-      responses:
-        200:
-          description: Dataset created
-        422:
-          description: Invalid dataset
 
   /datasets/{name}:
     get:
@@ -66,24 +50,6 @@ paths:
                 $ref: "#/components/schemas/Dataset"
         404:
           description: Dataset not found
-    put:
-      summary: Update a dataset
-      description: Update the configuration of an existing dataset. Requires admin privileges.
-      tags:
-        - Datasets
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/DatasetNamePath"
-      requestBody:
-        description: Updated dataset
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/Dataset"
-      responses:
-        200:
-          description: Dataset updated
 
   /datasets/{dataset_name}/resolve:
     post:
@@ -91,6 +57,8 @@ paths:
       description: |
         Resolve a reference to an external resource. Currently, this only supports S3 buckets,
         and for those the endpoint creates a signed URL the client can use to retrieve the resource.
+        Only resources in the dataset's own bucket (`s3_bucket` in its data configuration) can be
+        resolved.
       tags:
         - Datasets
       parameters:
@@ -118,6 +86,8 @@ paths:
                     type: string
         400:
           description: Invalid resource reference
+        403:
+          description: Resource is not in the dataset's bucket
         500:
           description: Missing S3 configuration for this dataset
 
@@ -248,40 +218,6 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/Facet"
-    put:
-      summary: Update facet configuration
-      description: |
-        Replace the facet configuration for this dataset. Warning: replaces all existing facets with
-        the given facets. Requires admin privileges.
-      tags:
-        - Facets
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/DatasetNameInPathPath"
-      requestBody:
-        description: New facet configuration
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                facets:
-                  type: array
-                  items:
-                    $ref: "#/components/schemas/Facet"
-      responses:
-        200:
-          description: Updated facet configuration
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  facets:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Facet"
 
   /datasets/{dataset_name}/available-properties:
     get:
@@ -290,7 +226,7 @@ paths:
       tags:
         - Datasets
       security:
-        - bearerAuth: []
+        - sessionCookie: []
       parameters:
         - $ref: "#/components/parameters/DatasetNameInPathPath"
       responses:
@@ -313,7 +249,7 @@ paths:
       tags:
         - Datasets
       security:
-        - bearerAuth: []
+        - sessionCookie: []
       parameters:
         - $ref: "#/components/parameters/DatasetNameInPathPath"
       responses:
@@ -328,38 +264,6 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/ResultProperty"
-    put:
-      summary: Update result properties
-      description: |
-        Replace the result properties for this dataset. Warning: replaces all existing properties
-        with the given properties. Requires admin privileges.
-      tags:
-        - Datasets
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/DatasetNameInPathPath"
-      requestBody:
-        description: New result properties
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                resultProperties:
-                  type: array
-                  items:
-                    $ref: "#/components/schemas/ResultProperty"
-      responses:
-        200:
-          description: Status of the update
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status:
-                    type: string
 
   /datasets/{dataset_name}/detail-properties:
     get:
@@ -368,7 +272,7 @@ paths:
       tags:
         - Datasets
       security:
-        - bearerAuth: []
+        - sessionCookie: []
       parameters:
         - $ref: "#/components/parameters/DatasetNameInPathPath"
       responses:
@@ -383,38 +287,6 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/DetailProperty"
-    put:
-      summary: Update detail properties
-      description: |
-        Replace the detail properties for this dataset. Warning: replaces all existing properties
-        with the given properties. Requires admin privileges.
-      tags:
-        - Datasets
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/DatasetNameInPathPath"
-      requestBody:
-        description: New detail properties
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                detailProperties:
-                  type: array
-                  items:
-                    $ref: "#/components/schemas/DetailProperty"
-      responses:
-        200:
-          description: Status of the update
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status:
-                    type: string
 
   /datasets/{dataset_name}/facet/{name}:
     post:
@@ -531,7 +403,7 @@ paths:
       tags:
         - Facets
       security:
-        - bearerAuth: []
+        - sessionCookie: []
       parameters:
         - $ref: "#/components/parameters/DatasetNameInPathPath"
         - in: path
@@ -560,7 +432,7 @@ paths:
       tags:
         - Admin
       security:
-        - bearerAuth: []
+        - sessionCookie: []
       responses:
         200:
           description: Tenants
@@ -579,7 +451,7 @@ paths:
       tags:
         - Admin
       security:
-        - bearerAuth: []
+        - sessionCookie: []
       requestBody:
         description: Tenant to create
         content:
@@ -587,28 +459,50 @@ paths:
             schema:
               $ref: "#/components/schemas/Tenant"
       responses:
-        200:
+        201:
           description: Tenant created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
         409:
           description: Tenant name or domain already exists
         422:
           description: Invalid tenant
+
+  /admin/tenants/{name}:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        description: Name of the tenant
+        schema:
+          type: string
+    get:
+      summary: Get a tenant
+      description: Get a single tenant by name. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      responses:
+        200:
+          description: Tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        404:
+          description: Tenant not found
     put:
       summary: Update a tenant
       description: Update an existing tenant. The tenant name cannot be changed. Only available on the admin domain, requires admin privileges.
       tags:
         - Admin
       security:
-        - bearerAuth: []
-      parameters:
-        - in: query
-          name: name
-          required: true
-          description: Name of the tenant to update
-          schema:
-            type: string
+        - sessionCookie: []
       requestBody:
-        description: Updated tenant (name must match the `name` query parameter)
+        description: Updated tenant (name must match the `name` path parameter)
         content:
           application/json:
             schema:
@@ -616,12 +510,352 @@ paths:
       responses:
         200:
           description: Tenant updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
         400:
           description: Tenant name cannot be changed
         404:
           description: Tenant not found
         409:
           description: Tenant name or domain already exists
+    delete:
+      summary: Delete a tenant
+      description: Delete a tenant registration. The tenant's own database is not removed. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      responses:
+        204:
+          description: Tenant deleted
+        404:
+          description: Tenant not found
+
+  /admin/tenants/{tenant_name}/datasets:
+    parameters:
+      - in: path
+        name: tenant_name
+        required: true
+        description: Name of the tenant
+        schema:
+          type: string
+    get:
+      summary: Get datasets of a tenant
+      description: Get all datasets of a tenant. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      responses:
+        200:
+          description: Datasets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  datasets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Dataset"
+        404:
+          description: Tenant not found
+    post:
+      summary: Add a dataset to a tenant
+      description: Create a new dataset for a tenant. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      requestBody:
+        description: Dataset to create
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Dataset"
+      responses:
+        201:
+          description: Dataset created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dataset"
+        404:
+          description: Tenant not found
+        409:
+          description: Dataset already exists
+        422:
+          description: Invalid dataset
+
+  /admin/tenants/{tenant_name}/datasets/{name}:
+    parameters:
+      - in: path
+        name: tenant_name
+        required: true
+        description: Name of the tenant
+        schema:
+          type: string
+      - in: path
+        name: name
+        required: true
+        description: Name of the dataset
+        schema:
+          type: string
+    get:
+      summary: Get a dataset of a tenant
+      description: Get a single dataset of a tenant. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      responses:
+        200:
+          description: Dataset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dataset"
+        404:
+          description: Tenant or dataset not found
+    put:
+      summary: Update a dataset of a tenant
+      description: Update an existing dataset. The dataset name cannot be changed. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      requestBody:
+        description: Updated dataset (name must match the `name` path parameter)
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Dataset"
+      responses:
+        200:
+          description: Dataset updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dataset"
+        400:
+          description: Dataset name cannot be changed
+        404:
+          description: Tenant or dataset not found
+    delete:
+      summary: Delete a dataset of a tenant
+      description: Delete a dataset. Its facet and property configuration is not removed. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      responses:
+        204:
+          description: Dataset deleted
+        404:
+          description: Tenant or dataset not found
+
+  /admin/tenants/{tenant_name}/datasets/{dataset_name}/facets:
+    parameters:
+      - in: path
+        name: tenant_name
+        required: true
+        description: Name of the tenant
+        schema:
+          type: string
+      - in: path
+        name: dataset_name
+        required: true
+        description: Name of the dataset
+        schema:
+          type: string
+    get:
+      summary: Get facets of a dataset
+      description: Get all facets of a dataset, sorted by `order`. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      responses:
+        200:
+          description: Facets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  facets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Facet"
+        404:
+          description: Tenant or dataset not found
+    put:
+      summary: Replace facets of a dataset
+      description: Replace all facets of a dataset with the given list. `dataset_name` in each item is overwritten with the dataset from the path. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      requestBody:
+        description: New facets
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: "#/components/schemas/Facet"
+      responses:
+        200:
+          description: Facets replaced
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  facets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Facet"
+        404:
+          description: Tenant or dataset not found
+        422:
+          description: Invalid facets
+
+  /admin/tenants/{tenant_name}/datasets/{dataset_name}/result-properties:
+    parameters:
+      - in: path
+        name: tenant_name
+        required: true
+        description: Name of the tenant
+        schema:
+          type: string
+      - in: path
+        name: dataset_name
+        required: true
+        description: Name of the dataset
+        schema:
+          type: string
+    get:
+      summary: Get result properties of a dataset
+      description: Get all result properties of a dataset, sorted by `order`. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      responses:
+        200:
+          description: Result properties
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result_properties:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ResultProperty"
+        404:
+          description: Tenant or dataset not found
+    put:
+      summary: Replace result properties of a dataset
+      description: Replace all result properties of a dataset with the given list. `dataset_name` in each item is overwritten with the dataset from the path. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      requestBody:
+        description: New result properties
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: "#/components/schemas/ResultProperty"
+      responses:
+        200:
+          description: Result properties replaced
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result_properties:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ResultProperty"
+        404:
+          description: Tenant or dataset not found
+        422:
+          description: Invalid result properties
+
+  /admin/tenants/{tenant_name}/datasets/{dataset_name}/detail-properties:
+    parameters:
+      - in: path
+        name: tenant_name
+        required: true
+        description: Name of the tenant
+        schema:
+          type: string
+      - in: path
+        name: dataset_name
+        required: true
+        description: Name of the dataset
+        schema:
+          type: string
+    get:
+      summary: Get detail properties of a dataset
+      description: Get all detail properties of a dataset, sorted by `order`. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      responses:
+        200:
+          description: Detail properties
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail_properties:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DetailProperty"
+        404:
+          description: Tenant or dataset not found
+    put:
+      summary: Replace detail properties of a dataset
+      description: Replace all detail properties of a dataset with the given list. `dataset_name` in each item is overwritten with the dataset from the path. Only available on the admin domain, requires admin privileges.
+      tags:
+        - Admin
+      security:
+        - sessionCookie: []
+      requestBody:
+        description: New detail properties
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: "#/components/schemas/DetailProperty"
+      responses:
+        200:
+          description: Detail properties replaced
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail_properties:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DetailProperty"
+        404:
+          description: Tenant or dataset not found
+        422:
+          description: Invalid detail properties
 
   /admin/indices:
     get:
@@ -630,7 +864,7 @@ paths:
       tags:
         - Admin
       security:
-        - bearerAuth: []
+        - sessionCookie: []
       responses:
         200:
           description: Indices
@@ -651,7 +885,7 @@ paths:
       tags:
         - Admin
       security:
-        - bearerAuth: []
+        - sessionCookie: []
       responses:
         200:
           description: Facet types
@@ -666,10 +900,13 @@ paths:
                       type: string
                       enum: [text, number, range, histogram, date, tree]
 
-  /auth/token:
+  /auth/login:
     post:
       summary: Log in
-      description: Log in with a username and password to obtain an access and refresh token. Uses the OAuth2 password grant flow. Only available on the admin domain.
+      description: >-
+        Log in with a username and password. Sets an HttpOnly session cookie (`__Host-sid`), valid
+        for 30 minutes, and replaces any existing session. Only available on the admin domain.
+        Requests with an `Origin` header must come from the admin domain.
       tags:
         - Auth
       requestBody:
@@ -682,44 +919,45 @@ paths:
                   type: string
                 password:
                   type: string
+                  format: password
               required:
                 - username
                 - password
       responses:
         200:
-          description: Access and refresh tokens
+          description: Logged in
+          headers:
+            Set-Cookie:
+              description: The session cookie
+              schema:
+                type: string
+                example: __Host-sid=abc123; HttpOnly; Max-Age=1800; Path=/; SameSite=strict; Secure
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Token"
+                $ref: "#/components/schemas/Ok"
         401:
           description: Incorrect username or password
+        403:
+          description: Origin not allowed
 
-  /auth/refresh:
+  /auth/logout:
     post:
-      summary: Refresh access token
-      description: Exchange a valid refresh token for a new access and refresh token pair. Only available on the admin domain.
+      summary: Log out
+      description: >-
+        Delete the session and remove the session cookie. Only available on the admin domain.
+        Requests with an `Origin` header must come from the admin domain.
       tags:
         - Auth
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                refresh_token:
-                  type: string
-              required:
-                - refresh_token
       responses:
         200:
-          description: New access and refresh tokens
+          description: Logged out
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Token"
-        401:
-          description: Invalid credentials
+                $ref: "#/components/schemas/Ok"
+        403:
+          description: Origin not allowed
 
   /auth/init-user:
     post:
@@ -739,6 +977,7 @@ paths:
                   type: string
                 password:
                   type: string
+                  format: password
               required:
                 - username
                 - password
@@ -766,7 +1005,7 @@ paths:
       tags:
         - Auth
       security:
-        - bearerAuth: []
+        - sessionCookie: []
       requestBody:
         content:
           application/json:
@@ -792,7 +1031,7 @@ paths:
       tags:
         - Auth
       security:
-        - bearerAuth: []
+        - sessionCookie: []
       responses:
         200:
           description: Usernames
@@ -805,10 +1044,13 @@ paths:
 
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-sid
+      description: >-
+        Session cookie, set by `/auth/login`. Only accepted on requests from the admin domain:
+        requests with an `Origin` header from another (sub)domain are not authenticated.
   parameters:
     DatasetNamePath:
       in: path
@@ -1002,6 +1244,9 @@ components:
               type: string
             s3_endpoint:
               type: string
+            s3_bucket:
+              description: The S3 bucket the dataset's resources are in. Only resources in this bucket can be resolved.
+              type: string
         metadata:
           type: object
           additionalProperties: true
@@ -1076,13 +1321,9 @@ components:
       required:
         - username
         - password_hash
-    Token:
+    Ok:
       type: object
       properties:
-        access_token:
-          type: string
-        refresh_token:
-          type: string
-        token_type:
-          type: string
-          example: bearer
+        ok:
+          type: boolean
+          example: true
